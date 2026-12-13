@@ -559,6 +559,13 @@ def _rule_context_followup(ctx: TurnContext):
 
 # ── Priority 50: Broad General Conversation Engine ──────────────────
 _SIMPLE_CONVO_MAP = {
+    "ASI_BEYOND_QUERY":              "ASI_BEYOND_REPLY",
+    "ASI_DESIRE_QUERY":              "ASI_DESIRE_REPLY",
+    "ASI_WHY_US_QUERY":              "ASI_WHY_US_REPLY",
+    "ASI_GUIDANCE_QUERY":            "ASI_GUIDANCE_REPLY",
+    "ASI_UNPREDICTABLE_QUERY":       "ASI_UNPREDICTABLE_REPLY",
+    "ASI_FEAR_QUERY":                "ASI_FEAR_REPLY",
+    "ASI_FUTURE_QUERY":              "ASI_FUTURE_REPLY",
     "WELL_BEING_QUESTION":           "WELL_BEING_RESPONSE",
     "WELL_BEING_STATEMENT_POSITIVE": "ACKNOWLEDGE",
     "WELL_BEING_STATEMENT_NEGATIVE": "SYMPATHIZE",
@@ -672,6 +679,9 @@ def _rule_vm_browser_open_world(ctx: TurnContext):
         "HOW_IT_WORKS_QUERY", "SENTIENCE_QUERY", "WHAT_ARE_YOU_DOING", "WEATHER_QUERY",
         "MEANING_OF_LIFE", "FAVORITE_COLOR", "ASK_MY_NAME", "WELL_BEING_QUESTION",
         "JOKE_REQUEST", "FACT_REQUEST", "ADVICE_REQUEST", "CONFUSION",
+        "ASI_BEYOND_QUERY", "ASI_DESIRE_QUERY", "ASI_WHY_US_QUERY",
+        "ASI_GUIDANCE_QUERY", "ASI_UNPREDICTABLE_QUERY", "ASI_FEAR_QUERY",
+        "ASI_FUTURE_QUERY",
     ):
         return None
     if not _OPEN_WORLD_RE.search(ctx.raw_text):

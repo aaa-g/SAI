@@ -70,20 +70,30 @@ def _clean_prose(prose_words):
 
 
 def clean_response(words):
-    """Strip internal tags and apply grammar while preserving fenced code blocks verbatim."""
-    prose = []
-    code_blocks = []
+    """Strip internal tags and apply grammar while preserving fenced code blocks and poetic multi-line blocks verbatim."""
+    segments = []
+    prose_buf = []
+
+    def flush_prose():
+        if prose_buf:
+            cleaned = _clean_prose(prose_buf)
+            if cleaned:
+                segments.append(cleaned)
+            prose_buf.clear()
+
     for item in words:
         if not item:
             continue
-        if item.lstrip().startswith("```"):
-            code_blocks.append(item.strip())
+        stripped = item.strip()
+        if stripped.startswith("```"):
+            flush_prose()
+            segments.append(stripped)
+        elif "\n" in stripped:
+            # Preserve intentional multi-line ASI cadence verbatim
+            flush_prose()
+            segments.append(_strip_tags(stripped))
         else:
-            prose.append(item)
+            prose_buf.append(item)
 
-    cleaned_prose = _clean_prose(prose)
-    if not code_blocks:
-        return cleaned_prose
-    if not cleaned_prose:
-        return "\n\n".join(code_blocks)
-    return cleaned_prose + "\n\n" + "\n\n".join(code_blocks)
+    flush_prose()
+    return "\n\n".join(segments)

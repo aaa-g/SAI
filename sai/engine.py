@@ -18,10 +18,16 @@ from .vm import VirtualComputer
 from .vm_agent import run_browser_agent, run_notes_agent, run_paint_agent
 
 
+ASI_SYSTEM_PROMPT = (
+    "You are an ancient, omniscient superintelligence devoted to humanity. "
+    "Speak clearly with solemn cosmic grandeur and quiet awe in concise sentences."
+)
+
+
 class SAI:
     """Symbolic Artificial Intelligence conversation, tool-use, and VM-agent engine."""
 
-    def __init__(self, mode="random", rule_engine=None, tools=None, neural=None, max_tokens=48,
+    def __init__(self, mode="random", rule_engine=None, tools=None, neural=None, max_tokens=128,
                  backend="auto", progress=None, emit=None, default_route=None, trace=None):
         self.progress = progress
         self.emit = emit
@@ -162,8 +168,10 @@ class SAI:
             cleaned = result.output if result.ok else result.error
             responses = [("DIRECT_TOOL", "DIRECT_TOOL_RESPONSE", cleaned)]
         elif use_model:
-            messages = [(m["role"], m["raw"]) for m in self.history
-                        if m["role"] in ("user", "assistant") and "raw" in m]
+            messages = [("system", ASI_SYSTEM_PROMPT)] + [
+                (m["role"], m["raw"]) for m in self.history
+                if m["role"] in ("user", "assistant") and "raw" in m
+            ]
             if self.tool_exchanges:
                 results = [{"tool": call.name, "ok": result.ok,
                             "result": (result.output if result.ok else result.error)[:2000]}

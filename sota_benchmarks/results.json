@@ -376,5 +376,67 @@
         "seconds": 26.25
       }
     }
+  },
+  {
+    "name": "SAI-SmolLM2-135M-v3",
+    "timestamp": "2026-12-13T18:11:30+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": 23.48,
+    "decode_tps": 167.98,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.164,
+    "average_score": 69.57,
+    "scores": {
+      "hellaswag": {
+        "accuracy": 36.0,
+        "correct": 18,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 121.69
+      },
+      "arc_easy": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 12.42
+      },
+      "arc_challenge": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 15.35
+      },
+      "mmlu": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 15.35
+      },
+      "winogrande": {
+        "accuracy": 46.0,
+        "correct": 23,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 32.89
+      },
+      "boolq": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 33.93
+      },
+      "gsm8k": {
+        "accuracy": 5.0,
+        "correct": 1,
+        "total": 20,
+        "metric": "exact_match",
+        "seconds": 18.42
+      }
+    }
   }
 ]

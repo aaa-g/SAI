@@ -1,6 +1,6 @@
 """Standard-library bridge to the native CPU kernels."""
+import atexit
 import ctypes as ct
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from hashlib import sha256
 import os
@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 from .model import ROOT, Model, rotation, WIDTH, LIMIT
 
@@ -53,6 +54,15 @@ def library():
     lib.read_rows.argtypes = [ct.c_char_p, ct.POINTER(Matrix), ct.c_int]
     lib.embed.argtypes = [ct.POINTER(Matrix), ct.c_int, Ptr]
     lib.forward.argtypes = [ct.POINTER(Layer), Ptr, Ptr, ct.c_int, Ptr, ct.c_void_p]
+    lib.step_all.argtypes = [
+        ct.POINTER(Matrix), ct.POINTER(Layer), ct.c_int, Ptr,
+        ct.POINTER(Ptr), ct.c_int, ct.c_int, Ptr, Ptr, ct.c_void_p,
+    ]
+    lib.step_and_best.argtypes = [
+        ct.POINTER(Matrix), ct.POINTER(Layer), ct.c_int, Ptr,
+        ct.POINTER(Matrix), ct.POINTER(Ptr), ct.c_int, ct.c_int,
+        Ptr, Ptr, Ptr, ct.c_void_p,
+    ]
     lib.normalize.argtypes = [Ptr, Ptr, Ptr]
     lib.project.argtypes = [ct.POINTER(Matrix), Ptr, Ptr]
     lib.best_token.argtypes = [ct.POINTER(Matrix), Ptr, Ptr, ct.c_void_p]
@@ -79,7 +89,7 @@ class NativeModel(Model):
             raise ValueError(f"Expected {height} rows in {name}, got {start}")
         return Vector(*matrix.scale[:WIDTH]) if norm else matrix
 
-    def __init__(self, progress=lambda message: None):
+    def __init__(self, progress=lambda message: None, helpers=None):
         self.lib = library()
         progress("Reading embed_tokens_*.py")
         self.embeddings = self.load("embed_tokens", 49152)
@@ -96,58 +106,97 @@ class NativeModel(Model):
                 self.load(p+"mlp_down_proj", WIDTH, 1536),
                 self.load(p+"input_layernorm"),
                 self.load(p+"post_attention_layernorm")))
+        self.layers_array = (Layer * len(self.layers))(*self.layers)
         self.final = self.load("norm")
         progress("Reading lm_head_*.py")
         self.output = self.load("lm_head", 49152, WIDTH)
         self.score_buffer = (I * 49152)()
+
         cpu_count = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-        self.helpers = min(7, max(0, cpu_count - 1))
-        self.pool = ThreadPoolExecutor(max_workers=7)
+        if helpers is None:
+            # 10 workers (9 helpers) hits the sweet spot on 16+ thread CPUs
+            target_workers = min(10, max(1, cpu_count // 2 if cpu_count >= 20 else cpu_count))
+            self.helpers = max(0, target_workers - 1)
+        else:
+            self.helpers = min(15, max(0, helpers))
+
+        self._team = None
+        self._threads = []
+        self._angles_cache = {}
+        atexit.register(self.close)
         self.reset()
+
+    def _ensure_team(self):
+        if not self.helpers:
+            return None
+        if self._team is None:
+            team = ct.create_string_buffer(self.lib.team_bytes())
+            if not self.lib.init_team(team, self.helpers):
+                raise ValueError("Invalid inference worker count")
+            self._team = team
+            self._threads = []
+            for idx in range(self.helpers):
+                t = threading.Thread(target=self.lib.work, args=(team, idx), daemon=True)
+                t.start()
+                self._threads.append(t)
+        return self._team
+
+    def close(self):
+        if self._team is not None:
+            self.lib.stop_team(self._team)
+            for t in self._threads:
+                t.join(timeout=0.5)
+            self._threads = []
+            self._team = None
 
     @contextmanager
     def workers(self):
-        if not self.helpers:
-            yield None
-            return
-        team = ct.create_string_buffer(self.lib.team_bytes())
-        if not self.lib.init_team(team, self.helpers):
-            raise ValueError("Invalid inference worker count")
-        futures = []
-        try:
-            for index in range(self.helpers):
-                futures.append(self.pool.submit(self.lib.work, team, index))
-            yield team
-        finally:
-            self.lib.stop_team(team)
-            for future in futures:
-                future.result()
+        yield self._ensure_team()
 
     def reset(self):
         self.prefix = []
         self.hidden = Vector()
-        self.cache = [(I * (384*32))() for _ in self.layers]
+        self.cache = [(I * (384 * 64))() for _ in self.layers]
+        self.cache_ptrs = (Ptr * len(self.layers))(*[ct.cast(c, Ptr) for c in self.cache])
+
+    def _get_angles(self, pos):
+        arr = self._angles_cache.get(pos)
+        if arr is None:
+            arr = (I * 64)(*(v for pair in rotation(pos) for v in pair))
+            self._angles_cache[pos] = arr
+        return arr
 
     def step(self, token, trace=None):
-        with self.workers() as team:
-            self._step(token, trace, team)
+        self._step(token, trace, self._ensure_team())
 
     def _step(self, token, trace, team):
         pos = len(self.prefix)
         if not 0 <= token < 49152 or pos >= LIMIT:
             raise ValueError("Invalid token or position")
-        x = Vector()
-        angles = (I * 64)(*(v for pair in rotation(pos) for v in pair))
-        self.lib.embed(self.embeddings, token, x)
-        for i, layer in enumerate(self.layers):
+        angles = self._get_angles(pos)
+        for i in range(len(self.layers)):
             if pos * 384 >= len(self.cache[i]):
                 old = self.cache[i]
                 self.cache[i] = (I * (2 * len(old)))()
                 ct.memmove(self.cache[i], old, ct.sizeof(old))
+                self.cache_ptrs[i] = ct.cast(self.cache[i], Ptr)
+
+        if trace is None:
+            rc = self.lib.step_all(
+                self.embeddings, self.layers_array, len(self.layers),
+                self.final, self.cache_ptrs, token, pos, angles, self.hidden, team,
+            )
+            if rc <= 0:
+                raise OverflowError(f"Native fixed-point range exceeded (code {rc})")
+            self.prefix.append(token)
+            return
+
+        x = Vector()
+        self.lib.embed(self.embeddings, token, x)
+        for i, layer in enumerate(self.layers):
             if not self.lib.forward(layer, x, self.cache[i], pos, angles, team):
                 raise OverflowError(f"Native fixed-point range exceeded in layer {i}")
-            if trace:
-                trace(pos, i, tuple(x))
+            trace(pos, i, tuple(x))
         if not self.lib.normalize(x, self.final, self.hidden):
             raise OverflowError("Native normalization range exceeded")
         self.prefix.append(token)
@@ -159,13 +208,32 @@ class NativeModel(Model):
         return list(out)
 
     def best_token(self):
-        with self.workers() as team:
-            return self._best_token(team)
+        return self._best_token(self._ensure_team())
 
     def advance_greedy(self, token, trace):
-        with self.workers() as team:
+        team = self._ensure_team()
+        if trace is not None:
             self._step(token, trace, team)
             return self._best_token(team)
+        pos = len(self.prefix)
+        if not 0 <= token < 49152 or pos >= LIMIT:
+            raise ValueError("Invalid token or position")
+        angles = self._get_angles(pos)
+        for i in range(len(self.layers)):
+            if pos * 384 >= len(self.cache[i]):
+                old = self.cache[i]
+                self.cache[i] = (I * (2 * len(old)))()
+                ct.memmove(self.cache[i], old, ct.sizeof(old))
+                self.cache_ptrs[i] = ct.cast(self.cache[i], Ptr)
+        nxt = self.lib.step_and_best(
+            self.embeddings, self.layers_array, len(self.layers),
+            self.final, self.output, self.cache_ptrs, token, pos,
+            angles, self.hidden, self.score_buffer, team,
+        )
+        if nxt < 0:
+            raise OverflowError("Native fixed-point range exceeded")
+        self.prefix.append(token)
+        return nxt
 
     def _best_token(self, team):
         token = self.lib.best_token(self.output, self.hidden, self.score_buffer, team)

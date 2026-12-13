@@ -8,7 +8,7 @@ def main():
     parser.add_argument("--neural", action="store_true", help="run only the offline language model")
     parser.add_argument("--backend", choices=["auto", "c", "python"], default="auto")
     parser.add_argument("--mode", choices=["deterministic", "random"])
-    parser.add_argument("--tokens", type=int, default=48, help="maximum new tokens per neural reply")
+    parser.add_argument("--tokens", type=int, default=128, help="maximum new tokens per neural reply")
     parser.add_argument("--trace", action="store_true", help="show layer values with --neural")
     parser.add_argument("prompt", nargs="?", help="one-shot prompt with --neural")
     args = parser.parse_args()

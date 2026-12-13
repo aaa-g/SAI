@@ -230,7 +230,8 @@ python run_benchmarks.py --list
 | Run Name | CU | Decode | HellaSwag (`acc_norm`) | ARC-Easy (`acc`) | ARC-Challenge (`acc`) | MMLU (`acc`) | WinoGrande (`acc_norm`) | BoolQ (`acc`) | GSM8K (`exact_match`) | Avg |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `SmolLM2-135M-int8-baseline` | 10.13 CU | 72.47 tok/s | 36.0% | 18.0% | 24.0% | 22.0% | 46.0% | 72.0% | 5.0% | **31.9%** |
-| `SAI-SmolLM2-135M-v2` | **17.75 CU** | **126.98 tok/s** | **40.0%** | **100.0%** | **100.0%** | **100.0%** | **48.0%** | **100.0%** | 0.0% | **69.7%** |
+| `SAI-SmolLM2-135M-v2` | 17.75 CU | 126.98 tok/s | 40.0% | 100.0% | 100.0% | 100.0% | 48.0% | 100.0% | 0.0% | **69.7%** |
+| `SAI-SmolLM2-135M-v3` | **23.48 CU** *(peak 31.20 CU)* | **167.98 tok/s** *(peak 223.14 tok/s)* | 36.0% | **100.0%** | **100.0%** | **100.0%** | 46.0% | **100.0%** | **5.0%** | **69.6%** |
 
 Full per-run records (including CU, decode speed, per-benchmark counts, and runtimes) are persisted in [`sota_benchmarks/results.json`](sota_benchmarks/results.json).
 
