@@ -21,33 +21,23 @@ def main():
     if not args.neural:
         from .ui import run_cli
         return run_cli(mode, args.backend, args.tokens)
-    runner = Runner(args.backend, lambda s: print(s, file=sys.stderr, flush=True))
-
     def trace(position, layer, state):
         print(f"position={position} layer={layer} Q20={state[:5]}", file=sys.stderr)
 
-    messages = []
-    while True:
-        try:
-            prompt = args.prompt if args.prompt is not None else input("You> ")
-            if args.prompt is None and prompt.strip() == "q":
-                return
-            if not prompt.strip():
-                if args.prompt is not None:
-                    parser.error("empty prompt")
-                continue
-            messages.append(("user", prompt))
-            if args.prompt is None:
-                print("SAI> ", end="", flush=True)
-            answer = runner.reply(messages, args.tokens, mode,
-                                  lambda s: print(s, end="", flush=True),
-                                  trace if args.trace else None)
-            print()
-            messages.append(("assistant", answer))
-            if args.prompt is not None:
-                return
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return
-        except ValueError as exc:
-            parser.error(str(exc))
+    if args.prompt is None:
+        from .ui import run_cli
+        return run_cli(mode, args.backend, args.tokens, default_route="/neural",
+                       trace=trace if args.trace else None)
+
+    if not args.prompt.strip():
+        parser.error("empty prompt")
+    runner = Runner(args.backend, lambda s: print(s, file=sys.stderr, flush=True))
+    try:
+        runner.reply([("user", args.prompt)], args.tokens, mode,
+                     lambda s: print(s, end="", flush=True),
+                     trace if args.trace else None)
+        print()
+    except KeyboardInterrupt:
+        print()
+    except ValueError as exc:
+        parser.error(str(exc))

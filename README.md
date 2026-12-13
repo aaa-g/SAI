@@ -141,6 +141,75 @@ python -m sai
 
 Type `q` (or hit `Ctrl+C`) to sever the link.
 
+### Chat commands
+
+The terminal shows this guide at startup. Type `help` or `/help` to see it again.
+
+| Command | What it does |
+| --- | --- |
+| `/neural MESSAGE` | Sends the message directly to the local neural model. |
+| `/algo MESSAGE` | Uses the symbolic engine only, with no neural fallback. |
+| `/tools_on MESSAGE` | Enables calculation, date, time, and web search for either route. |
+| `/tools_off MESSAGE` | Disables all tool calls for the message, including direct `@` commands. |
+| `/benchmark_tps [LABEL]` | Measures neural decoding speed, reports prompt processing time separately, and records a compute unit score when comparable. |
+| `/compute_units` | Shows the ten latest compute benchmark runs. |
+| `help` or `/help` | Shows the command guide. |
+| `q` | Exits the session. |
+
+Put flags before the message. They apply to that turn only. For example,
+`/neural /tools_on Calculate 34*19` lets the neural model use the calculator.
+Without flags, chat tries the symbolic engine and its usual tools first, then
+falls back to the neural model when no rule matches.
+
+Send an `@` command on its own to run a tool and display its result directly.
+These commands work without `/tools_on`.
+
+| Direct command | What it does |
+| --- | --- |
+| `@calc(5^5-2)` | Evaluates the expression and returns `3123`. Use parentheses for grouping, as in `@calc((2+3)^2)`. |
+| `@date` | Shows the current local date. |
+| `@time` | Shows the current local time. |
+| `@search(Toronto weather)` | Searches the web for the given query. |
+
+### Tracking inference improvements
+
+**The optimized C backend reached 7.93 CU at 56.72 tokens/s** on a Ryzen 9
+8945HX running Windows and CPython 3.12.10. These figures use the original
+local baseline. Each new installation establishes its own baseline.
+
+| C backend | Decode speed | Compute units | Prompt processing |
+| --- | ---: | ---: | ---: |
+| Original baseline | 7.15 tokens/s | 1.00 CU | 3.30 s |
+| Optimized, median of five runs | 56.72 tokens/s | 7.93 CU | 0.44 s |
+
+The first optimized trial reached 44.86 tokens/s. Five subsequent runs ranged
+from 53.53 to 58.59 tokens/s. All six reproduced the original 28 generated tokens
+for the same 33-token prompt. The tracker calculates CU before rounding.
+
+On CPUs with AVX-512F and AVX-512BW, the C runner splits each activation into
+two signed 16-bit parts and computes both dot products in parallel. It combines
+the results exactly before scaling. The scalar kernel handles wider inputs and
+other CPUs. Deterministic decoding also selects the highest scoring token in C,
+avoiding a copy of all 49,152 scores into a Python list on every step.
+
+Run `/benchmark_tps baseline` before changing the inference code, then run
+`/benchmark_tps my optimization` on the same machine afterward. Labels are optional.
+Each backend and runtime profile keeps its first measured rate as a fixed baseline.
+**1 compute unit (CU)** is that baseline rate. If the baseline ran at 8 tokens/s
+and a later run reaches 12 tokens/s, the later run scores 1.50 CU.
+
+The benchmark uses a fixed prompt and deterministic decoding. A run earns a
+comparable score only when the prompt and generated token sequences match the
+baseline. The decode rate excludes model loading, prompt processing, and the
+first generated token. Use the same hardware and power settings and repeat
+measurements to check whether a small change is consistent. History is saved
+locally outside the project in `%LOCALAPPDATA%/sai/compute.sqlite3` on Windows,
+or under `$XDG_STATE_HOME/sai` (usually `~/.local/state/sai`) elsewhere.
+
+The baseline comparison is inspired by [Anthropic's Effective Compute metric](https://www-cdn.anthropic.com/080b003762c270d033dc2ea1153b9df665078da1.pdf#page=10).
+SAI measures inference throughput on one workload. Anthropic's metric estimates
+equivalent training compute from capability gains.
+
 ### Live Uplink Preview
 
 ```text

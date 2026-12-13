@@ -64,9 +64,16 @@ def _eval_node(node):
     if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
         left = _eval_node(node.left)
         right = _eval_node(node.right)
-        if isinstance(node.op, ast.Pow) and abs(right) > 1000:
-            raise ValueError("Exponent too large for local deck.")
-        return _BIN_OPS[type(node.op)](left, right)
+        if isinstance(node.op, ast.Pow):
+            if abs(right) > 1000:
+                raise ValueError("Exponent too large for local deck.")
+            if isinstance(left, int) and isinstance(right, int) and right > 0:
+                if left.bit_length() * right > 16000:
+                    raise ValueError("Power result too large for local deck.")
+        value = _BIN_OPS[type(node.op)](left, right)
+        if isinstance(value, int) and value.bit_length() > 16000:
+            raise ValueError("Number too large for local deck.")
+        return value
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
         return _UNARY_OPS[type(node.op)](_eval_node(node.operand))
     raise ValueError("Unsupported syntax in arithmetic expression.")
@@ -92,7 +99,7 @@ def tool_evaluate(expression, meta=None):
         return ToolResult("evaluate", True, formatted, meta={"numeric": value})
     except ZeroDivisionError:
         return ToolResult("evaluate", False, "", "Division by zero.")
-    except (SyntaxError, ValueError, TypeError, OverflowError) as exc:
+    except (SyntaxError, ValueError, TypeError, OverflowError, RecursionError) as exc:
         return ToolResult("evaluate", False, "", str(exc))
 
 

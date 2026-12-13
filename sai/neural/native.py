@@ -1,5 +1,6 @@
 """Standard-library bridge to the native CPU kernels."""
 import ctypes as ct
+from hashlib import sha256
 import os
 from pathlib import Path
 import shutil
@@ -13,7 +14,8 @@ I = ct.c_int64
 Ptr = ct.POINTER(I)
 Vector = I * WIDTH
 SOURCE = Path(__file__).with_name("inference.c")
-LIB = SOURCE.with_name("_sai.dll" if os.name == "nt" else "_sai.so")
+LIB_SUFFIX = ".dll" if os.name == "nt" else ".so"
+LIB = SOURCE.with_name("_sai_" + sha256(SOURCE.read_bytes()).hexdigest()[:16] + LIB_SUFFIX)
 
 
 def build():
@@ -25,7 +27,11 @@ def build():
         flags = ["-static-libgcc"] if os.name == "nt" else ["-fPIC"]
         subprocess.run([compiler, "-O3", "-std=c11", "-shared", *flags,
                         str(SOURCE), "-o", str(output)], check=True)
-        output.replace(LIB)
+        try:
+            output.replace(LIB)
+        except PermissionError:
+            if not LIB.is_file():
+                raise
 
 
 class Matrix(ct.Structure):
@@ -39,7 +45,7 @@ class Layer(ct.Structure):
 
 
 def library():
-    if not LIB.exists() or LIB.stat().st_mtime_ns < SOURCE.stat().st_mtime_ns:
+    if not LIB.exists():
         build()
     lib = ct.CDLL(str(LIB))
     lib.read_rows.argtypes = [ct.c_char_p, ct.POINTER(Matrix), ct.c_int]
@@ -47,6 +53,7 @@ def library():
     lib.forward.argtypes = [ct.POINTER(Layer), Ptr, Ptr, ct.c_int, Ptr]
     lib.normalize.argtypes = [Ptr, Ptr, Ptr]
     lib.project.argtypes = [ct.POINTER(Matrix), Ptr, Ptr]
+    lib.best_token.argtypes = [ct.POINTER(Matrix), Ptr, Ptr]
     return lib
 
 
@@ -84,6 +91,7 @@ class NativeModel(Model):
         self.final = self.load("norm")
         progress("Reading lm_head_*.py")
         self.output = self.load("lm_head", 49152, WIDTH)
+        self.score_buffer = (I * 49152)()
         self.reset()
 
     def reset(self):
@@ -112,7 +120,13 @@ class NativeModel(Model):
         self.prefix.append(token)
 
     def scores(self):
-        out = (I * 49152)()
+        out = self.score_buffer
         if not self.lib.project(self.output, self.hidden, out):
             raise OverflowError("Native projection range exceeded")
         return list(out)
+
+    def best_token(self):
+        token = self.lib.best_token(self.output, self.hidden, self.score_buffer)
+        if token < 0:
+            raise OverflowError("Native projection range exceeded")
+        return token

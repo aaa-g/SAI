@@ -32,6 +32,10 @@ class Synth:
 
     def _tool_exchange_to_intents(self, call, result):
         """Map a (ToolCall, ToolResult) pair to one or more response intents."""
+        if call.name == "web_search":
+            text = result.output if result.ok else result.error
+            return [("WEB_SEARCH", "CODE_BLOCK", {"raw_code": text})]
+
         if call.name == "evaluate":
             if result.ok:
                 return [(

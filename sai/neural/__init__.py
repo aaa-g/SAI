@@ -1,6 +1,10 @@
 """Lazy offline neural text generation for SAI."""
 import codecs
+from hashlib import sha256
+import json
 import subprocess
+from time import perf_counter
+from ..compute import BenchmarkRun
 from .model import Model, LIMIT
 from .tokenizer import Tokenizer
 
@@ -53,3 +57,33 @@ class Runner:
         if emit and tail:
             emit(tail)
         return "".join(chunks) + tail
+
+    def benchmark(self):
+        """Measure prefill and steady-state decoding with a fixed prompt."""
+        self.load()
+        prompt = self.tokenizer.chat([
+            ("user", "Write a long story about a lighthouse keeper during a storm.")
+        ])
+        self.model.reset()
+        try:
+            self.progress(f"Processing the {len(prompt)}-token benchmark prompt.")
+            start = perf_counter()
+            for token in prompt:
+                self.model.step(token)
+            prefill = perf_counter() - start
+            self.progress("Measuring up to 32 generated tokens.")
+            first = last = None
+            generated = []
+            for token in self.model.generate(prompt, 32, "deterministic"):
+                last = perf_counter()
+                if first is None:
+                    first = last
+                generated.append(token)
+            count = len(generated)
+            rate = (count - 1) / (last - first) if count > 1 and last > first else None
+            input_digest = sha256(json.dumps(prompt).encode("ascii")).hexdigest()
+            output_digest = sha256(json.dumps(generated).encode("ascii")).hexdigest()
+            return BenchmarkRun(self.backend, len(prompt), prefill, count, rate,
+                                input_digest, output_digest)
+        finally:
+            self.model.reset()

@@ -174,6 +174,10 @@ class Model:
     def scores(self):
         return linear(self.output, self.hidden)
 
+    def best_token(self):
+        scores = self.scores()
+        return max(range(len(scores)), key=scores.__getitem__)
+
     def generate(self, prompt, count, mode="deterministic", trace=None, progress=None):
         if not prompt or count < 1 or len(prompt) + count > LIMIT:
             raise ValueError("Need a prompt and positive token budget within 8192 tokens")
@@ -190,11 +194,12 @@ class Model:
                 progress(f"Decoding up to {count} new tokens")
             generated = []
             for i in range(count):
-                scores = self.scores()
-                token = max(range(len(scores)), key=scores.__getitem__)
                 if mode == "random":
+                    scores = self.scores()
                     top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[:20]
-                    token = random.choices(top, [exp_negative(scores[t]-scores[token]) for t in top])[0]
+                    token = random.choices(top, [exp_negative(scores[t]-scores[top[0]]) for t in top])[0]
+                else:
+                    token = self.best_token()
                 if token in (0, 1, 2) or continues_loop(generated, token):
                     break
                 generated.append(token)

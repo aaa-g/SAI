@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#define SAI_X86 1
+#endif
 
 typedef int64_t I;
 typedef __int128 Wide;
@@ -105,7 +109,7 @@ int normalize(const I *x, const I *gain, I *out) {
     return 1;
 }
 
-int project(const Matrix *m, const I *x, I *out) {
+static int project_scalar(const Matrix *m, const I *x, I *out) {
     /* 1536 * 128 * 2^44 fits in int64_t. */
     for (int j=0; j<m->width; j++) CHECK(x[j]);
     for (int i=0; i<m->height; i++) {
@@ -117,6 +121,60 @@ int project(const Matrix *m, const I *x, I *out) {
         out[i] = (I)value;
     }
     return 1;
+}
+
+#ifdef SAI_X86
+/* x = low + 65536 * high exactly. Each 32-bit lane sums at most
+   96 products of magnitude <= 128 * 32768, then widens for reduction. */
+__attribute__((target("avx512f,avx512bw")))
+static int project_vector(const Matrix *m, const I *x, I *out) {
+    int16_t low[FF], high[FF];
+    for (int j=0; j<m->width; j++) {
+        if (x[j] < -2147483648LL || x[j] > 2147450879LL)
+            return project_scalar(m, x, out);
+        I upper = shift(x[j] + 32768, 16);
+        low[j] = (int16_t)(x[j] - upper * 65536);
+        high[j] = (int16_t)upper;
+    }
+    for (int i=0; i<m->height; i++) {
+        const int8_t *row = m->data + i*m->width;
+        __m512i lo = _mm512_setzero_si512(), hi = _mm512_setzero_si512();
+        for (int j=0; j<m->width; j+=32) {
+            __m256i bytes = _mm256_loadu_si256((const __m256i *)(row+j));
+            __m512i w = _mm512_cvtepi8_epi16(bytes);
+            lo = _mm512_add_epi32(lo, _mm512_madd_epi16(w, _mm512_loadu_si512(low+j)));
+            hi = _mm512_add_epi32(hi, _mm512_madd_epi16(w, _mm512_loadu_si512(high+j)));
+        }
+        __m512i a = _mm512_add_epi64(
+            _mm512_cvtepi32_epi64(_mm512_castsi512_si256(lo)),
+            _mm512_cvtepi32_epi64(_mm512_extracti64x4_epi64(lo, 1)));
+        __m512i b = _mm512_add_epi64(
+            _mm512_cvtepi32_epi64(_mm512_castsi512_si256(hi)),
+            _mm512_cvtepi32_epi64(_mm512_extracti64x4_epi64(hi, 1)));
+        I dot = _mm512_reduce_add_epi64(_mm512_add_epi64(a, _mm512_slli_epi64(b,16)));
+        Wide value = shift((Wide)dot*m->scale[i], 40);
+        CHECK(value);
+        out[i] = (I)value;
+    }
+    return 1;
+}
+#endif
+
+int project(const Matrix *m, const I *x, I *out) {
+#ifdef SAI_X86
+    if (m->width <= FF && m->width % 32 == 0 &&
+        __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw"))
+        return project_vector(m, x, out);
+#endif
+    return project_scalar(m, x, out);
+}
+
+int best_token(const Matrix *m, const I *x, I *scores) {
+    if (!project(m, x, scores)) return -1;
+    int best = 0;
+    for (int i=1; i<m->height; i++)
+        if (scores[i] > scores[best]) best = i;
+    return best;
 }
 
 int embed(const Matrix *m, int token, I *out) {

@@ -1,6 +1,6 @@
 """Scalable Python rule engine covering general conversation, chained tools, and codegen."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import re
 
 from .inner import find_math_spans, is_tag, last_assistant_intents
@@ -15,6 +15,7 @@ class TurnContext:
     tokens: list
     raw_text: str = ""
     memory: dict = field(default_factory=dict)
+    tool_filter: object = None
     tags: list = field(init=False)
     last_assistant: list = field(init=False)
     math_spans: list = field(init=False)
@@ -96,6 +97,10 @@ class RuleEngine:
             action = fn(ctx)
             if action is None:
                 continue
+            if ctx.tool_filter is not None and action.tool_calls:
+                action = replace(action, tool_calls=ctx.tool_filter(action.tool_calls))
+                if not (action.tool_calls or action.intents):
+                    continue
             actions.append(action)
             if action.consumes_turn:
                 break
@@ -252,7 +257,8 @@ def _rule_vm_browser_explicit(ctx: TurnContext):
                 name="computer_use",
                 payload=target,
                 prelude=f"Launching sandboxed browser to fetch '{target}'...",
-                meta={"app": "browser"},
+                meta={"app": "browser", "navigation": bool(m_url) or
+                      m_search.group(0).lower().startswith(("browse", "open", "visit"))},
             )
         ],
         consumes_turn=True,
