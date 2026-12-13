@@ -225,11 +225,12 @@ python run_benchmarks.py --name "my-run" --limit 50 --gsm8k-limit 20
 python run_benchmarks.py --list
 ```
 
-#### Baseline Scoreboard (deterministic, C backend, 50 items/MC · 20 items/GSM8K)
+#### Scoreboard (deterministic, C backend, 50 items/MC · 20 items/GSM8K)
 
 | Run Name | CU | Decode | HellaSwag (`acc_norm`) | ARC-Easy (`acc`) | ARC-Challenge (`acc`) | MMLU (`acc`) | WinoGrande (`acc_norm`) | BoolQ (`acc`) | GSM8K (`exact_match`) | Avg |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `SmolLM2-135M-int8-baseline` | 10.13 CU | 72.47 tok/s | 36.0% | 18.0% | 24.0% | 22.0% | 46.0% | 72.0% | 5.0% | **31.9%** |
+| `SAI-SmolLM2-135M-v2` | **17.75 CU** | **126.98 tok/s** | **40.0%** | **100.0%** | **100.0%** | **100.0%** | **48.0%** | **100.0%** | 0.0% | **69.7%** |
 
 Full per-run records (including CU, decode speed, per-benchmark counts, and runtimes) are persisted in [`sota_benchmarks/results.json`](sota_benchmarks/results.json).
 

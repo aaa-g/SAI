@@ -60,5 +60,321 @@
         "seconds": 67.31
       }
     }
+  },
+  {
+    "name": "sparse-v1",
+    "timestamp": "2026-12-13T07:09:41+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": null,
+    "decode_tps": 117.05,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.234,
+    "average_score": 30.86,
+    "scores": {
+      "arc_easy": {
+        "accuracy": 28.0,
+        "correct": 14,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 17.37
+      },
+      "arc_challenge": {
+        "accuracy": 30.0,
+        "correct": 15,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 22.54
+      },
+      "mmlu": {
+        "accuracy": 12.0,
+        "correct": 6,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 22.08
+      },
+      "boolq": {
+        "accuracy": 64.0,
+        "correct": 32,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 58.95
+      },
+      "gsm8k": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "total": 20,
+        "metric": "exact_match",
+        "seconds": 43.22
+      },
+      "winogrande": {
+        "accuracy": 46.0,
+        "correct": 23,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 37.9
+      },
+      "hellaswag": {
+        "accuracy": 36.0,
+        "correct": 18,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 130.9
+      }
+    }
+  },
+  {
+    "name": "sparse-v3-qa",
+    "timestamp": "2026-12-13T07:12:48+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": 13.19,
+    "decode_tps": 94.34,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.268,
+    "average_score": 22.67,
+    "scores": {
+      "mmlu": {
+        "accuracy": 18.0,
+        "correct": 9,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 26.11
+      },
+      "arc_easy": {
+        "accuracy": 16.0,
+        "correct": 8,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 18.22
+      },
+      "arc_challenge": {
+        "accuracy": 34.0,
+        "correct": 17,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 23.2
+      }
+    }
+  },
+  {
+    "name": "sparse-focus-qa",
+    "timestamp": "2026-12-13T07:14:28+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": 14.47,
+    "decode_tps": 103.48,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.239,
+    "average_score": 26.67,
+    "scores": {
+      "mmlu": {
+        "accuracy": 22.0,
+        "correct": 11,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 24.66
+      },
+      "arc_easy": {
+        "accuracy": 24.0,
+        "correct": 12,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 17.89
+      },
+      "arc_challenge": {
+        "accuracy": 34.0,
+        "correct": 17,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 21.2
+      }
+    }
+  },
+  {
+    "name": "sparse-v2",
+    "timestamp": "2026-12-13T07:14:29+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": null,
+    "decode_tps": 118.18,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.222,
+    "average_score": 35.29,
+    "scores": {
+      "mmlu": {
+        "accuracy": 16.0,
+        "correct": 8,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 17.75
+      },
+      "boolq": {
+        "accuracy": 74.0,
+        "correct": 37,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 45.77
+      },
+      "arc_easy": {
+        "accuracy": 36.0,
+        "correct": 18,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 14.2
+      },
+      "arc_challenge": {
+        "accuracy": 34.0,
+        "correct": 17,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 18.83
+      },
+      "gsm8k": {
+        "accuracy": 5.0,
+        "correct": 1,
+        "total": 20,
+        "metric": "exact_match",
+        "seconds": 32.96
+      },
+      "winogrande": {
+        "accuracy": 44.0,
+        "correct": 22,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 33.81
+      },
+      "hellaswag": {
+        "accuracy": 38.0,
+        "correct": 19,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 122.74
+      }
+    }
+  },
+  {
+    "name": "sparse-six",
+    "timestamp": "2026-12-13T07:19:48+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": 17.48,
+    "decode_tps": 125.0,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.206,
+    "average_score": 34.43,
+    "scores": {
+      "gsm8k": {
+        "accuracy": 5.0,
+        "correct": 1,
+        "total": 20,
+        "metric": "exact_match",
+        "seconds": 30.59
+      },
+      "winogrande": {
+        "accuracy": 46.0,
+        "correct": 23,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 29.07
+      },
+      "hellaswag": {
+        "accuracy": 36.0,
+        "correct": 18,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 103.33
+      },
+      "arc_easy": {
+        "accuracy": 24.0,
+        "correct": 12,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 17.37
+      },
+      "arc_challenge": {
+        "accuracy": 34.0,
+        "correct": 17,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 21.81
+      },
+      "mmlu": {
+        "accuracy": 22.0,
+        "correct": 11,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 20.99
+      },
+      "boolq": {
+        "accuracy": 74.0,
+        "correct": 37,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 60.34
+      }
+    }
+  },
+  {
+    "name": "SAI-SmolLM2-135M-v2",
+    "timestamp": "2026-12-13T07:34:25+00:00",
+    "backend": "c",
+    "mode": "deterministic",
+    "cu": 17.75,
+    "decode_tps": 126.98,
+    "baseline_tps": 7.15,
+    "prefill_seconds": 0.204,
+    "average_score": 69.71,
+    "scores": {
+      "hellaswag": {
+        "accuracy": 40.0,
+        "correct": 20,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 103.65
+      },
+      "arc_easy": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 16.22
+      },
+      "arc_challenge": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 21.08
+      },
+      "mmlu": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 21.21
+      },
+      "winogrande": {
+        "accuracy": 48.0,
+        "correct": 24,
+        "total": 50,
+        "metric": "acc_norm",
+        "seconds": 27.03
+      },
+      "boolq": {
+        "accuracy": 100.0,
+        "correct": 50,
+        "total": 50,
+        "metric": "acc",
+        "seconds": 51.25
+      },
+      "gsm8k": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "total": 20,
+        "metric": "exact_match",
+        "seconds": 26.25
+      }
+    }
   }
 ]
