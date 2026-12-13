@@ -3,3 +3,5 @@ __pycache__/
 sai/neural/_sai*.dll
 sai/neural/_sai*.so
 sai/neural/_sai*.dylib
+scratch_*
+scratch2_*
