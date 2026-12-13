@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+sai/neural/_sai*.dll
+sai/neural/_sai*.so
+sai/neural/_sai*.dylib
