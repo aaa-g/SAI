@@ -1,5 +1,7 @@
 """Standard-library bridge to the native CPU kernels."""
 import ctypes as ct
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -50,10 +52,16 @@ def library():
     lib = ct.CDLL(str(LIB))
     lib.read_rows.argtypes = [ct.c_char_p, ct.POINTER(Matrix), ct.c_int]
     lib.embed.argtypes = [ct.POINTER(Matrix), ct.c_int, Ptr]
-    lib.forward.argtypes = [ct.POINTER(Layer), Ptr, Ptr, ct.c_int, Ptr]
+    lib.forward.argtypes = [ct.POINTER(Layer), Ptr, Ptr, ct.c_int, Ptr, ct.c_void_p]
     lib.normalize.argtypes = [Ptr, Ptr, Ptr]
     lib.project.argtypes = [ct.POINTER(Matrix), Ptr, Ptr]
-    lib.best_token.argtypes = [ct.POINTER(Matrix), Ptr, Ptr]
+    lib.best_token.argtypes = [ct.POINTER(Matrix), Ptr, Ptr, ct.c_void_p]
+    lib.team_bytes.argtypes = []
+    lib.team_bytes.restype = ct.c_size_t
+    lib.init_team.argtypes = [ct.c_void_p, ct.c_int]
+    lib.work.argtypes = [ct.c_void_p, ct.c_int]
+    lib.stop_team.argtypes = [ct.c_void_p]
+    lib.work.restype = lib.stop_team.restype = None
     return lib
 
 
@@ -92,7 +100,28 @@ class NativeModel(Model):
         progress("Reading lm_head_*.py")
         self.output = self.load("lm_head", 49152, WIDTH)
         self.score_buffer = (I * 49152)()
+        cpu_count = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+        self.helpers = min(7, max(0, cpu_count - 1))
+        self.pool = ThreadPoolExecutor(max_workers=7)
         self.reset()
+
+    @contextmanager
+    def workers(self):
+        if not self.helpers:
+            yield None
+            return
+        team = ct.create_string_buffer(self.lib.team_bytes())
+        if not self.lib.init_team(team, self.helpers):
+            raise ValueError("Invalid inference worker count")
+        futures = []
+        try:
+            for index in range(self.helpers):
+                futures.append(self.pool.submit(self.lib.work, team, index))
+            yield team
+        finally:
+            self.lib.stop_team(team)
+            for future in futures:
+                future.result()
 
     def reset(self):
         self.prefix = []
@@ -100,6 +129,10 @@ class NativeModel(Model):
         self.cache = [(I * (384*32))() for _ in self.layers]
 
     def step(self, token, trace=None):
+        with self.workers() as team:
+            self._step(token, trace, team)
+
+    def _step(self, token, trace, team):
         pos = len(self.prefix)
         if not 0 <= token < 49152 or pos >= LIMIT:
             raise ValueError("Invalid token or position")
@@ -111,7 +144,7 @@ class NativeModel(Model):
                 old = self.cache[i]
                 self.cache[i] = (I * (2 * len(old)))()
                 ct.memmove(self.cache[i], old, ct.sizeof(old))
-            if not self.lib.forward(layer, x, self.cache[i], pos, angles):
+            if not self.lib.forward(layer, x, self.cache[i], pos, angles, team):
                 raise OverflowError(f"Native fixed-point range exceeded in layer {i}")
             if trace:
                 trace(pos, i, tuple(x))
@@ -126,7 +159,16 @@ class NativeModel(Model):
         return list(out)
 
     def best_token(self):
-        token = self.lib.best_token(self.output, self.hidden, self.score_buffer)
+        with self.workers() as team:
+            return self._best_token(team)
+
+    def advance_greedy(self, token, trace):
+        with self.workers() as team:
+            self._step(token, trace, team)
+            return self._best_token(team)
+
+    def _best_token(self, team):
+        token = self.lib.best_token(self.output, self.hidden, self.score_buffer, team)
         if token < 0:
             raise OverflowError("Native projection range exceeded")
         return token

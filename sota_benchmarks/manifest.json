@@ -1,0 +1,89 @@
+{
+  "benchmarks": {
+    "hellaswag": {
+      "dataset": "Rowan/hellaswag",
+      "config": "default",
+      "split": "validation",
+      "kind": "mc_continuation",
+      "description": "Commonsense NLI sentence completion (4-way)",
+      "license": "MIT",
+      "file": "hellaswag.jsonl",
+      "count": 200,
+      "split_total": 10042,
+      "sha256": "0ce36db2596475ac"
+    },
+    "arc_easy": {
+      "dataset": "allenai/ai2_arc",
+      "config": "ARC-Easy",
+      "split": "test",
+      "kind": "mc_qa",
+      "description": "Grade-school science multiple-choice (Easy)",
+      "license": "CC-BY-SA-4.0",
+      "file": "arc_easy.jsonl",
+      "count": 200,
+      "split_total": 2376,
+      "sha256": "dc8cc4e580a76aab"
+    },
+    "arc_challenge": {
+      "dataset": "allenai/ai2_arc",
+      "config": "ARC-Challenge",
+      "split": "test",
+      "kind": "mc_qa",
+      "description": "Grade-school science multiple-choice (Challenge)",
+      "license": "CC-BY-SA-4.0",
+      "file": "arc_challenge.jsonl",
+      "count": 200,
+      "split_total": 1172,
+      "sha256": "10577a56ef2cb096"
+    },
+    "mmlu": {
+      "dataset": "cais/mmlu",
+      "config": "all",
+      "split": "test",
+      "kind": "mc_qa",
+      "description": "Massive Multitask Language Understanding (57 subjects)",
+      "license": "MIT",
+      "file": "mmlu.jsonl",
+      "count": 200,
+      "split_total": 14042,
+      "sha256": "f7c141a4c892a506"
+    },
+    "winogrande": {
+      "dataset": "allenai/winogrande",
+      "config": "winogrande_xl",
+      "split": "validation",
+      "kind": "mc_continuation",
+      "description": "Commonsense pronoun resolution (2-way)",
+      "license": "Apache-2.0",
+      "file": "winogrande.jsonl",
+      "count": 200,
+      "split_total": 1267,
+      "sha256": "d77e7e1097d8bfd8"
+    },
+    "boolq": {
+      "dataset": "google/boolq",
+      "config": "default",
+      "split": "validation",
+      "kind": "bool_qa",
+      "description": "Reading comprehension Yes/No questions",
+      "license": "CC-BY-SA-3.0",
+      "file": "boolq.jsonl",
+      "count": 200,
+      "split_total": 3270,
+      "sha256": "7909dc7de7c21e97"
+    },
+    "gsm8k": {
+      "dataset": "openai/gsm8k",
+      "config": "main",
+      "split": "test",
+      "kind": "math_gen",
+      "description": "Grade-school math word problems (exact numeric match)",
+      "license": "MIT",
+      "file": "gsm8k.jsonl",
+      "count": 200,
+      "split_total": 1319,
+      "sha256": "55b3c91e72048f93"
+    }
+  },
+  "updated_at": "2026-12-13T06:46:14+00:00"
+}

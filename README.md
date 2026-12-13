@@ -210,6 +210,29 @@ The baseline comparison is inspired by [Anthropic's Effective Compute metric](ht
 SAI measures inference throughput on one workload. Anthropic's metric estimates
 equivalent training compute from capability gains.
 
+### SOTA Small-LM Benchmarks
+
+SAI ships with a zero-dependency benchmark downloader (`get_benchmarks.py`) and evaluator (`run_benchmarks.py`) covering seven free, open-access benchmarks commonly used by frontier labs for small language models (**HellaSwag**, **ARC-Easy**, **ARC-Challenge**, **MMLU**, **WinoGrande**, **BoolQ**, and **GSM8K**).
+
+```bash
+# Download stratified subsets (200 items/benchmark by default) into sota_benchmarks/
+python get_benchmarks.py
+
+# Evaluate the current neural LM, measure CU, and save a named run to sota_benchmarks/results.json
+python run_benchmarks.py --name "my-run" --limit 50 --gsm8k-limit 20
+
+# View all saved benchmark runs
+python run_benchmarks.py --list
+```
+
+#### Baseline Scoreboard (deterministic, C backend, 50 items/MC · 20 items/GSM8K)
+
+| Run Name | CU | Decode | HellaSwag (`acc_norm`) | ARC-Easy (`acc`) | ARC-Challenge (`acc`) | MMLU (`acc`) | WinoGrande (`acc_norm`) | BoolQ (`acc`) | GSM8K (`exact_match`) | Avg |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `SmolLM2-135M-int8-baseline` | 10.13 CU | 72.47 tok/s | 36.0% | 18.0% | 24.0% | 22.0% | 46.0% | 72.0% | 5.0% | **31.9%** |
+
+Full per-run records (including CU, decode speed, per-benchmark counts, and runtimes) are persisted in [`sota_benchmarks/results.json`](sota_benchmarks/results.json).
+
 ### Live Uplink Preview
 
 ```text

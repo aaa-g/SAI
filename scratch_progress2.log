@@ -1,0 +1,12 @@
+[neural] Reading vocabulary and BPE merges from weights/*.py
+[neural] Initializing C inference
+[neural] Reading embed_tokens_*.py
+[neural] Loading layers 1–5 of 30 from layers_0_*.py onward
+[neural] Loading layers 6–10 of 30 from layers_5_*.py onward
+[neural] Loading layers 11–15 of 30 from layers_10_*.py onward
+[neural] Loading layers 16–20 of 30 from layers_15_*.py onward
+[neural] Loading layers 21–25 of 30 from layers_20_*.py onward
+[neural] Loading layers 26–30 of 30 from layers_25_*.py onward
+[neural] Reading lm_head_*.py
+[neural] Processing the 33-token benchmark prompt.
+[neural] Measuring up to 32 generated tokens.

@@ -178,6 +178,10 @@ class Model:
         scores = self.scores()
         return max(range(len(scores)), key=scores.__getitem__)
 
+    def advance_greedy(self, token, trace):
+        self.step(token, trace)
+        return self.best_token()
+
     def generate(self, prompt, count, mode="deterministic", trace=None, progress=None):
         if not prompt or count < 1 or len(prompt) + count > LIMIT:
             raise ValueError("Need a prompt and positive token budget within 8192 tokens")
@@ -195,17 +199,17 @@ class Model:
             generated = []
             for i in range(count):
                 if mode == "random":
+                    if i:
+                        self.step(token, trace)
                     scores = self.scores()
                     top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[:20]
                     token = random.choices(top, [exp_negative(scores[t]-scores[top[0]]) for t in top])[0]
                 else:
-                    token = self.best_token()
+                    token = self.advance_greedy(token, trace) if i else self.best_token()
                 if token in (0, 1, 2) or continues_loop(generated, token):
                     break
                 generated.append(token)
                 yield token
-                if i+1 < count:
-                    self.step(token, trace)
         except BaseException:
             self.reset()
             raise

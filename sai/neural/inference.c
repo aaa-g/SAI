@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <stdatomic.h>
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #include <immintrin.h>
 #define SAI_X86 1
@@ -129,12 +130,16 @@ static int project_scalar(const Matrix *m, const I *x, I *out) {
 __attribute__((target("avx512f,avx512bw")))
 static int project_vector(const Matrix *m, const I *x, I *out) {
     int16_t low[FF], high[FF];
-    for (int j=0; j<m->width; j++) {
-        if (x[j] < -2147483648LL || x[j] > 2147450879LL)
-            return project_scalar(m, x, out);
-        I upper = shift(x[j] + 32768, 16);
-        low[j] = (int16_t)(x[j] - upper * 65536);
-        high[j] = (int16_t)upper;
+    const __m512i bias = _mm512_set1_epi64(32768);
+    const __m512i limit = _mm512_set1_epi64(2147450879LL);
+    const __m512i lower = _mm512_set1_epi64(-2147483648LL);
+    for (int j=0; j<m->width; j+=8) {
+        __m512i values = _mm512_loadu_si512(x+j);
+        __m512i biased = _mm512_add_epi64(values, bias);
+        if (_mm512_cmplt_epi64_mask(values,lower) || _mm512_cmpgt_epi64_mask(values,limit))
+            return project_scalar(m,x,out);
+        _mm512_mask_cvtepi64_storeu_epi16(low+j,0xff,values);
+        _mm512_mask_cvtepi64_storeu_epi16(high+j,0xff,_mm512_srai_epi64(biased,16));
     }
     for (int i=0; i<m->height; i++) {
         const int8_t *row = m->data + i*m->width;
@@ -169,8 +174,99 @@ int project(const Matrix *m, const I *x, I *out) {
     return project_scalar(m, x, out);
 }
 
-int best_token(const Matrix *m, const I *x, I *scores) {
-    if (!project(m, x, scores)) return -1;
+/* Python owns the threads. A worker can claim one disjoint slice at a time.
+   The caller also claims unattended slices, so late workers never block startup. */
+enum { IDLE, READY, BUSY, STOP, MAX_HELPERS=7 };
+typedef int (*Kernel)(const void *, const I *, I *, int, int);
+typedef struct {
+    atomic_int state;
+    Kernel kernel;
+    const void *context;
+    const I *input;
+    I *output;
+    int start, count;
+    int ok;
+} Job;
+
+typedef struct {
+    int helpers;
+    Job jobs[MAX_HELPERS];
+} Team;
+
+size_t team_bytes(void) { return sizeof(Team); }
+
+int init_team(Team *team, int helpers) {
+    if (helpers<1 || helpers>MAX_HELPERS) return 0;
+    team->helpers=helpers;
+    for (int i=0; i<helpers; i++) atomic_init(&team->jobs[i].state, IDLE);
+    return 1;
+}
+
+void stop_team(Team *team) {
+    for (int i=0; i<team->helpers; i++) atomic_store(&team->jobs[i].state, STOP);
+}
+
+static void pause_worker(void) {
+#ifdef SAI_X86
+    _mm_pause();
+#endif
+}
+
+static void claim_job(Job *job) {
+    int expected=READY;
+    if (atomic_compare_exchange_strong(&job->state, &expected, BUSY)) {
+        job->ok=job->kernel(job->context,job->input,job->output,job->start,job->count);
+        atomic_store(&job->state, IDLE);
+    }
+}
+
+void work(Team *team, int index) {
+    Job *job=&team->jobs[index];
+    for (;;) {
+        int state=atomic_load(&job->state);
+        if (state==STOP) return;
+        if (state==READY) claim_job(job);
+        else pause_worker();
+    }
+}
+
+static int dispatch(Team *team, Kernel kernel, const void *context,
+                    const I *x, I *out, int count) {
+    if (!team) return kernel(context,x,out,0,count);
+    int workers=team->helpers+1;
+    for (int i=0; i<team->helpers; i++) {
+        Job *job=&team->jobs[i];
+        job->kernel=kernel;
+        job->context=context;
+        job->start=i*count/workers;
+        job->count=(i+1)*count/workers-job->start;
+        job->input=x;
+        job->output=out;
+        atomic_store(&job->state,READY);
+    }
+    int start=team->helpers*count/workers;
+    int ok=kernel(context,x,out,start,count-start);
+    for (int i=0; i<team->helpers; i++) {
+        Job *job=&team->jobs[i];
+        if (atomic_load(&job->state)==READY) claim_job(job);
+        while (atomic_load(&job->state)!=IDLE) pause_worker();
+        ok &= job->ok;
+    }
+    return ok;
+}
+
+static int project_rows(const void *context, const I *x, I *out, int start, int count) {
+    const Matrix *m=context;
+    Matrix slice={m->scale+start,m->data+start*m->width,count,m->width};
+    return project(&slice,x,out+start);
+}
+
+static int parallel_project(Team *team, const Matrix *m, const I *x, I *out) {
+    return dispatch(team,project_rows,m,x,out,m->height);
+}
+
+int best_token(const Matrix *m, const I *x, I *scores, Team *team) {
+    if (!parallel_project(team,m,x,scores)) return -1;
     int best = 0;
     for (int i=1; i<m->height; i++)
         if (scores[i] > scores[best]) best = i;
@@ -202,9 +298,14 @@ static void rotate(I *x, int size, const I *angles) {
     }
 }
 
-static void attention(const I *query, const I *cache, int pos, I *mixed) {
+typedef struct { const I *cache; int pos; } Attention;
+
+static int attention(const void *context, const I *query, I *mixed, int start, int count) {
+    const Attention *att=context;
+    const I *cache=att->cache;
+    int pos=att->pos;
     Wide scores[MAX_POS];
-    for (int head=0; head<9; head++) {
+    for (int head=start; head<start+count; head++) {
         const I *q=query+head*H;
         const I *base=cache+(head/3)*H;
         Wide peak=0;
@@ -225,29 +326,51 @@ static void attention(const I *query, const I *cache, int pos, I *mixed) {
         }
         for (int j=0; j<H; j++) mixed[head*H+j]=(I)floor_div(sums[j], total);
     }
+    return 1;
 }
 
-int forward(const Layer *layer, I *x, I *cache, int pos, const I *angles) {
-    if (pos<0 || pos>=MAX_POS) return 0;
-    I h[D], q[D], mixed[D], gate[FF], up[FF];
-    I *key=cache+pos*2*KV;
-    if (!normalize(x,layer->before,h) || !project(&layer->q,h,q) ||
-        !project(&layer->k,h,key) || !project(&layer->v,h,key+KV)) return 0;
-    rotate(q,D,angles);
-    rotate(key,KV,angles);
-    attention(q,cache,pos,mixed);
-    if (!project(&layer->o,mixed,h)) return 0;
-    for (int i=0; i<D; i++) x[i]+=h[i];
-    if (!normalize(x,layer->after,h) || !project(&layer->gate,h,gate) ||
-        !project(&layer->up,h,up)) return 0;
-    for (int i=0; i<FF; i++) {
+typedef struct { const Layer *layer; I *key; } Projections;
+
+static int project_qkv(const void *context, const I *h, I *q, int start, int count) {
+    const Projections *p=context;
+    const Layer *layer=p->layer;
+    int first=start/3, rows=(start+count)/3-first;
+    return project_rows(&layer->q,h,q,start,count) &&
+           project_rows(&layer->k,h,p->key,first,rows) &&
+           project_rows(&layer->v,h,p->key+KV,first,rows);
+}
+
+static int gated_projection(const void *context, const I *h, I *gate, int start, int count) {
+    const Layer *layer=context;
+    I up[FF];
+    if (!project_rows(&layer->gate,h,gate,start,count) ||
+        !project_rows(&layer->up,h,up,start,count)) return 0;
+    for (int i=start; i<start+count; i++) {
         I a=gate[i], e=decay(a>0 ? -a : a);
         Wide silu=floor_div((Wide)a*(a>=0 ? UNIT : e), UNIT+e);
         Wide product=shift(silu*up[i],20);
         CHECK(product);
         gate[i]=(I)product;
     }
-    if (!project(&layer->down,gate,h)) return 0;
+    return 1;
+}
+
+int forward(const Layer *layer, I *x, I *cache, int pos, const I *angles, Team *team) {
+    if (pos<0 || pos>=MAX_POS) return 0;
+    I h[D], q[D], mixed[D], gate[FF];
+    I *key=cache+pos*2*KV;
+    Projections projections={layer,key};
+    if (!normalize(x,layer->before,h) ||
+        !dispatch(team,project_qkv,&projections,h,q,D)) return 0;
+    rotate(q,D,angles);
+    rotate(key,KV,angles);
+    Attention att={cache,pos};
+    dispatch(team,attention,&att,q,mixed,9);
+    if (!parallel_project(team,&layer->o,mixed,h)) return 0;
+    for (int i=0; i<D; i++) x[i]+=h[i];
+    if (!normalize(x,layer->after,h) ||
+        !dispatch(team,gated_projection,layer,h,gate,FF)) return 0;
+    if (!parallel_project(team,&layer->down,gate,h)) return 0;
     for (int i=0; i<D; i++) x[i]+=h[i];
     return 1;
 }
